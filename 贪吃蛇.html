@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>赛博贪吃蛇：超载矩阵</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Orbitron & Noto Sans SC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700;900&family=Orbitron:wght@700;900&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --neon-cyan: #00f3ff;
+      --neon-magenta: #ff0055;
+      --neon-amber: #ffaa00;
+      --neon-purple: #a855f7;
+      --neon-emerald: #00ff66;
+      --bg-dark: #030712;
+    }
+
+    * {
+      user-select: none;
+      -webkit-user-select: none;
+      box-sizing: border-box;
+      touch-action: manipulation;
+    }
+
+    body {
+      background-color: var(--bg-dark);
+      font-family: 'Noto Sans SC', sans-serif;
+      color: #f1f5f9;
+      overflow-x: hidden;
+      min-height: 100vh;
+    }
+
+    .font-hud {
+      font-family: 'Orbitron', 'Noto Sans SC', sans-serif;
+    }
+
+    /* 战术控制台面板与边角光标 */
+    .cyber-panel {
+      background: rgba(8, 14, 28, 0.88);
+      backdrop-filter: blur(16px);
+      border: 1px solid rgba(0, 243, 255, 0.22);
+      box-shadow: 0 0 25px rgba(0, 243, 255, 0.08), inset 0 0 20px rgba(0, 243, 255, 0.03);
+      position: relative;
+    }
+
+    .cyber-panel::before {
+      content: "";
+      position: absolute;
+      top: -2px; left: -2px; width: 12px; height: 12px;
+      border-top: 2px solid var(--neon-cyan);
+      border-left: 2px solid var(--neon-cyan);
+      pointer-events: none;
+    }
+    .cyber-panel::after {
+      content: "";
+      position: absolute;
+      bottom: -2px; right: -2px; width: 12px; height: 12px;
+      border-bottom: 2px solid var(--neon-magenta);
+      border-right: 2px solid var(--neon-magenta);
+      pointer-events: none;
+    }
+
+    /* 霓虹发光文字特效 */
+    .glow-cyan {
+      text-shadow: 0 0 10px rgba(0, 243, 255, 0.75), 0 0 25px rgba(0, 243, 255, 0.4);
+    }
+    .glow-magenta {
+      text-shadow: 0 0 10px rgba(255, 0, 85, 0.75), 0 0 25px rgba(255, 0, 85, 0.4);
+    }
+    .glow-amber {
+      text-shadow: 0 0 10px rgba(255, 170, 0, 0.75), 0 0 25px rgba(255, 170, 0, 0.4);
+    }
+
+    /* 切角交互按钮 */
+    .cyber-btn {
+      position: relative;
+      background: linear-gradient(135deg, rgba(0, 243, 255, 0.16), rgba(255, 0, 85, 0.12));
+      border: 1px solid rgba(0, 243, 255, 0.5);
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+    }
+    .cyber-btn:hover {
+      background: linear-gradient(135deg, rgba(0, 243, 255, 0.35), rgba(255, 0, 85, 0.28));
+      border-color: var(--neon-cyan);
+      box-shadow: 0 0 20px rgba(0, 243, 255, 0.5);
+      transform: translateY(-1px);
+    }
+    .cyber-btn:active {
+      transform: translateY(1px);
+    }
+
+    /* 超载激活时的全屏矩阵发光波纹 */
+    @keyframes overdriveBorder {
+      0% { border-color: #00f3ff; box-shadow: 0 0 35px rgba(0, 243, 255, 0.75), inset 0 0 25px rgba(0, 243, 255, 0.3); }
+      33% { border-color: #ff0055; box-shadow: 0 0 35px rgba(255, 0, 85, 0.75), inset 0 0 25px rgba(255, 0, 85, 0.3); }
+      66% { border-color: #ffaa00; box-shadow: 0 0 35px rgba(255, 170, 0, 0.75), inset 0 0 25px rgba(255, 170, 0, 0.3); }
+      100% { border-color: #00f3ff; box-shadow: 0 0 35px rgba(0, 243, 255, 0.75), inset 0 0 25px rgba(0, 243, 255, 0.3); }
+    }
+    .canvas-overdrive {
+      animation: overdriveBorder 0.7s infinite linear !important;
+    }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-start sm:justify-center p-2 sm:p-4 select-none relative">
+  <!-- 精致紧凑的战术座舱容器 (桌面端限制在舒适的 580px 宽，适配各类平板与手机) -->
+  <div class="w-full max-w-[580px] flex flex-col items-center relative z-10 gap-2 sm:gap-3 my-auto">
+
+    <!-- 顶栏：战术控制台标题与设置面板 -->
+    <header class="w-full flex justify-between items-center px-3 py-2 sm:px-4 sm:py-2.5 cyber-panel rounded-xl">
+      <div class="flex items-center gap-2.5">
+        <div class="w-2.5 h-2.5 bg-cyan-400 rounded-full animate-ping"></div>
+        <div>
+          <h1 class="font-hud font-black text-lg sm:text-xl tracking-wider text-white flex items-center gap-1.5">
+            赛博<span class="text-cyan-400 glow-cyan">贪吃蛇</span>
+            <span class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono tracking-normal">矩阵系统</span>
+          </h1>
+          <p class="text-[10px] sm:text-xs text-slate-400 tracking-wider">量子神经协议终端</p>
+        </div>
+      </div>
+
+      <!-- 音效与控制按钮组 -->
+      <div class="flex items-center gap-2">
+        <button id="bgmToggle" class="cyber-btn px-2.5 py-1 text-xs rounded text-cyan-300 flex items-center gap-1" title="背景旋律控制">
+          <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>
+          <span id="bgmStatusText">音乐：关</span>
+        </button>
+        <button id="sfxToggle" class="cyber-btn px-2.5 py-1 text-xs rounded text-cyan-300" title="操作声效控制">
+          声效：开
+        </button>
+      </div>
+    </header>
+
+    <!-- 遥测仪表盘（得分、最高分、连击、速度等级） -->
+    <div class="w-full grid grid-cols-4 gap-1.5 sm:gap-2 text-center">
+      <!-- 当前得分 -->
+      <div class="cyber-panel p-1.5 sm:p-2 rounded-lg flex flex-col justify-center">
+        <span class="text-[10px] sm:text-xs tracking-wider text-cyan-400 font-bold">机能评分</span>
+        <div id="hudScore" class="font-hud text-lg sm:text-2xl font-black text-white glow-cyan mt-0.5 leading-tight">0</div>
+      </div>
+      <!-- 最高纪录 -->
+      <div class="cyber-panel p-1.5 sm:p-2 rounded-lg flex flex-col justify-center">
+        <span class="text-[10px] sm:text-xs tracking-wider text-pink-400 font-bold">最高记录</span>
+        <div id="hudHighScore" class="font-hud text-lg sm:text-2xl font-black text-pink-400 glow-magenta mt-0.5 leading-tight">0</div>
+      </div>
+      <!-- 连击加成 -->
+      <div class="cyber-panel p-1.5 sm:p-2 rounded-lg flex flex-col justify-center relative overflow-hidden">
+        <div id="comboTimerBar" class="absolute bottom-0 left-0 h-1 bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-100" style="width: 0%;"></div>
+        <span class="text-[10px] sm:text-xs tracking-wider text-amber-400 font-bold">战术连击</span>
+        <div class="flex items-center justify-center gap-1 mt-0.5">
+          <span id="hudCombo" class="font-hud text-lg sm:text-2xl font-black text-amber-300 glow-amber leading-tight">0</span>
+          <span id="hudMultiplier" class="text-[9px] font-bold text-amber-400 bg-amber-400/20 px-1 py-0.2 rounded border border-amber-400/40">1.0倍</span>
+        </div>
+      </div>
+      <!-- 速率与阶级 -->
+      <div class="cyber-panel p-1.5 sm:p-2 rounded-lg flex flex-col justify-center">
+        <span class="text-[10px] sm:text-xs tracking-wider text-emerald-400 font-bold">超频阶级</span>
+        <div class="flex items-center justify-center gap-1 mt-0.5">
+          <span id="hudLevel" class="font-hud text-lg sm:text-2xl font-black text-emerald-400 leading-tight">1阶</span>
+          <span id="hudSpeed" class="text-[9px] text-slate-400 font-hud">115毫秒</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 超载能量蓄能条 -->
+    <div class="w-full cyber-panel px-3 py-1.5 sm:py-2 rounded-xl flex items-center gap-2 sm:gap-3">
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="w-2 h-2 rounded-full bg-cyan-400 animate-pulse"></div>
+        <span class="text-[11px] sm:text-xs font-bold text-cyan-300 tracking-wider">能量蓄积 [空格或按钮释放]</span>
+      </div>
+      <div class="flex-1 bg-black/70 h-3.5 sm:h-4 rounded-md border border-cyan-500/30 relative overflow-hidden p-0.5">
+        <div id="overdriveBar" class="h-full bg-gradient-to-r from-cyan-500 via-pink-500 to-amber-400 transition-all duration-150 rounded" style="width: 0%;"></div>
+      </div>
+      <span id="overdriveStatus" class="text-xs font-hud font-bold text-slate-400 shrink-0">0%</span>
+    </div>
+
+    <!-- 适中、舒适且完美适配屏幕的画布视窗 -->
+    <div class="relative w-full aspect-square cyber-panel rounded-xl overflow-hidden border border-cyan-500/40 p-1 flex items-center justify-center bg-black shadow-2xl">
+      <canvas id="gameCanvas" class="w-full h-full block rounded-lg transition-all" style="touch-action: none;"></canvas>
+
+      <!-- 战术弹窗覆层：开始/暂停/阵亡结算 -->
+      <div id="modalOverlay" class="absolute inset-0 bg-slate-950/90 backdrop-blur-xl flex flex-col items-center justify-center p-4 sm:p-6 text-center z-30 transition-all">
+        <!-- 弹窗标签 -->
+        <div id="modalTag" class="text-[10px] sm:text-xs text-cyan-400 tracking-widest mb-1.5 border border-cyan-500/40 px-3 py-0.5 rounded-full bg-cyan-950/60 font-bold">
+          系统就绪 // 链路正常
+        </div>
+        <h2 id="modalTitle" class="font-hud text-2xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-pink-500 to-yellow-400 glow-cyan mb-2">
+          超载矩阵
+        </h2>
+        <p id="modalDesc" class="text-xs sm:text-sm text-slate-300 max-w-sm mb-4 leading-relaxed">
+          操控纳米机械蛇吞噬能量，连续吸收触发高额倍率。<br>
+          蓄满超载核心后释放无敌穿透虚位，穿行一切障碍！
+        </p>
+
+        <!-- 战后数据分析面板 (游戏结束时展开) -->
+        <div id="modalStats" class="hidden w-full max-w-xs grid grid-cols-2 gap-2 text-left mb-4 text-xs">
+          <div class="bg-slate-900/90 p-2 rounded border border-cyan-500/30">
+            <div class="text-slate-400 text-[10px]">最终得分</div>
+            <div id="statFinalScore" class="text-cyan-400 text-lg font-hud font-bold mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-900/90 p-2 rounded border border-pink-500/30">
+            <div class="text-slate-400 text-[10px]">吞噬核心数</div>
+            <div id="statOrbs" class="text-pink-400 text-lg font-hud font-bold mt-0.5">0</div>
+          </div>
+          <div class="bg-slate-900/90 p-2 rounded border border-amber-500/30">
+            <div class="text-slate-400 text-[10px]">最高连击数</div>
+            <div id="statMaxCombo" class="text-amber-400 text-lg font-hud font-bold mt-0.5">0次</div>
+          </div>
+          <div class="bg-slate-900/90 p-2 rounded border border-purple-500/30">
+            <div class="text-slate-400 text-[10px]">机身极限长</div>
+            <div id="statMaxLength" class="text-purple-400 text-lg font-hud font-bold mt-0.5">0节</div>
+          </div>
+        </div>
+
+        <!-- 启动按钮 -->
+        <button id="modalActionBtn" class="cyber-btn px-7 py-2.5 rounded-lg text-sm sm:text-base font-hud font-bold text-white tracking-wider flex items-center gap-2 border border-cyan-400 shadow-lg shadow-cyan-500/25">
+          <svg class="w-4 h-4 text-cyan-400 fill-current" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          <span id="modalActionText">连接控制台并启动</span>
+        </button>
+
+        <!-- 快捷操作提示 -->
+        <div class="mt-4 text-[10px] sm:text-xs text-slate-400 flex flex-wrap justify-center gap-2.5">
+          <span>方向操纵：<kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-700 text-cyan-300 font-mono">WASD</kbd> / <kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-700 text-cyan-300 font-mono">方向键</kbd> / <span class="text-cyan-300">手势滑动</span></span>
+          <span>超载释放：<kbd class="px-1.5 py-0.5 bg-slate-800 rounded border border-slate-700 text-amber-300 font-mono">空格键</kbd></span>
+        </div>
+      </div>
+
+      <!-- 局内战况浮动横幅 -->
+      <div id="gameNotification" class="absolute top-6 pointer-events-none opacity-0 transform -translate-y-4 transition-all duration-300 font-hud text-lg sm:text-xl font-black tracking-wider"></div>
+    </div>
+
+    <!-- 能量核心图例与战术说明 (紧凑三列) -->
+    <div class="w-full grid grid-cols-3 gap-1.5 text-[10px] sm:text-xs">
+      <div class="cyber-panel p-1.5 rounded-lg flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_8px_#00f3ff] shrink-0"></span>
+        <div class="leading-tight"><span class="text-cyan-300 font-bold">基础核心</span><br><span class="text-slate-400 text-[9px]">机能延长</span></div>
+      </div>
+      <div class="cyber-panel p-1.5 rounded-lg flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-[0_0_8px_#ffaa00] shrink-0"></span>
+        <div class="leading-tight"><span class="text-amber-300 font-bold">跃迁核心</span><br><span class="text-slate-400 text-[9px]">高额倍率充能</span></div>
+      </div>
+      <div class="cyber-panel p-1.5 rounded-lg flex items-center gap-1.5">
+        <span class="w-2.5 h-2.5 rounded-full bg-purple-500 shadow-[0_0_8px_#a855f7] shrink-0"></span>
+        <div class="leading-tight"><span class="text-purple-300 font-bold">脉冲核心</span><br><span class="text-slate-400 text-[9px]">压缩减负避险</span></div>
+      </div>
+    </div>
+
+    <!-- 移动端 & 平板战术触控方向盘及技能释放区 (大屏幕自动隐藏) -->
+    <div class="w-full flex md:hidden flex-col items-center justify-center gap-1 pt-1">
+      <div class="flex justify-center">
+        <button id="touchUp" class="cyber-btn w-14 h-11 rounded flex items-center justify-center text-cyan-400 active:bg-cyan-500/40">
+          <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M12 4l-8 8h6v8h4v-8h6z"/></svg>
+        </button>
+      </div>
+      <div class="flex justify-center items-center gap-3">
+        <button id="touchLeft" class="cyber-btn w-14 h-11 rounded flex items-center justify-center text-cyan-400 active:bg-cyan-500/40">
+          <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M4 12l8-8v6h8v4h-8v6z"/></svg>
+        </button>
+        <button id="touchOverdrive" class="cyber-btn px-4 h-11 rounded flex items-center justify-center text-amber-300 font-bold text-xs border border-amber-400 active:bg-amber-500/40 shadow-[0_0_12px_rgba(255,170,0,0.3)]">
+          释放超载
+        </button>
+        <button id="touchRight" class="cyber-btn w-14 h-11 rounded flex items-center justify-center text-cyan-400 active:bg-cyan-500/40">
+          <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M20 12l-8 8v-6h-8v-4h8v-6z"/></svg>
+        </button>
+      </div>
+      <div class="flex justify-center">
+        <button id="touchDown" class="cyber-btn w-14 h-11 rounded flex items-center justify-center text-cyan-400 active:bg-cyan-500/40">
+          <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M12 20l8-8h-6v-8h-4v8h-6z"/></svg>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /* ==========================================================================
+       纯程序化网页音频引擎
+       ========================================================================== */
+    class CyberAudio {
+      constructor() {
+        this.ctx = null;
+        this.sfxEnabled = true;
+        this.bgmEnabled = false;
+        this.bgmInterval = null;
+        this.step = 0;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioContext = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioContext();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+
+      playTone(freq, type = 'sine', duration = 0.15, vol = 0.15, slideTo = null) {
+        if (!this.sfxEnabled || !this.ctx) return;
+        try {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          if (slideTo !== null) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), this.ctx.currentTime + duration);
+          }
+
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + duration);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+      }
+
+      playEatRegular() {
+        this.playTone(440, 'triangle', 0.08, 0.12, 880);
+      }
+
+      playEatQuantum() {
+        this.playTone(587.33, 'sawtooth', 0.2, 0.15, 1174.66);
+      }
+
+      playEatEMP() {
+        this.playTone(880, 'square', 0.25, 0.12, 220);
+      }
+
+      playComboBonus(comboCount) {
+        const baseFreq = 523.25;
+        const step = Math.min(comboCount, 12);
+        const freq = baseFreq * Math.pow(1.05946, step * 2);
+        this.playTone(freq, 'sine', 0.2, 0.2, freq * 1.2);
+      }
+
+      playOverdriveTrigger() {
+        if (!this.sfxEnabled || !this.ctx) return;
+        [220, 330, 440, 660, 880].forEach((freq, idx) => {
+          setTimeout(() => {
+            this.playTone(freq, 'sawtooth', 0.3, 0.15, freq * 1.5);
+          }, idx * 60);
+        });
+      }
+
+      playGameOver() {
+        if (!this.sfxEnabled || !this.ctx) return;
+        this.playTone(200, 'sawtooth', 0.6, 0.3, 30);
+        setTimeout(() => this.playTone(90, 'square', 0.8, 0.25, 20), 100);
+      }
+
+      toggleBgm() {
+        this.init();
+        this.bgmEnabled = !this.bgmEnabled;
+        if (this.bgmEnabled) {
+          this.startBgmLoop();
+        } else {
+          this.stopBgmLoop();
+        }
+        return this.bgmEnabled;
+      }
+
+      startBgmLoop() {
+        this.stopBgmLoop();
+        const notes = [65.41, 65.41, 77.78, 65.41, 87.31, 65.41, 98.00, 77.78];
+        this.bgmInterval = setInterval(() => {
+          if (!this.bgmEnabled || !this.ctx) return;
+          const freq = notes[this.step % notes.length];
+          this.playTone(freq, 'sawtooth', 0.14, 0.04, freq * 0.95);
+          this.step++;
+        }, 140);
+      }
+
+      stopBgmLoop() {
+        if (this.bgmInterval) {
+          clearInterval(this.bgmInterval);
+          this.bgmInterval = null;
+        }
+      }
+    }
+
+    /* ==========================================================================
+       微粒子动力学与战斗数值反馈
+       ========================================================================== */
+    class Particle {
+      constructor(x, y, color, size, speed, life, type = 'normal') {
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.size = size;
+        this.maxLife = life;
+        this.life = life;
+        this.type = type;
+        const angle = Math.random() * Math.PI * 2;
+        this.vx = Math.cos(angle) * speed;
+        this.vy = Math.sin(angle) * speed;
+        this.decay = Math.random() * 0.02 + 0.015;
+      }
+
+      update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vx *= 0.96;
+        this.vy *= 0.96;
+        this.life -= this.decay;
+      }
+
+      draw(ctx) {
+        if (this.life <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+        ctx.fillStyle = this.color;
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = this.color;
+        ctx.beginPath();
+        if (this.type === 'spark') {
+          ctx.arc(this.x, this.y, this.size * 0.6, 0, Math.PI * 2);
+        } else {
+          ctx.rect(this.x - this.size / 2, this.y - this.size / 2, this.size, this.size);
+        }
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    class FloatingText {
+      constructor(x, y, text, color) {
+        this.x = x;
+        this.y = y;
+        this.text = text;
+        this.color = color;
+        this.life = 1.0;
+      }
+      update() {
+        this.y -= 0.8;
+        this.life -= 0.025;
+      }
+      draw(ctx) {
+        if (this.life <= 0) return;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.font = 'bold 15px "Noto Sans SC", Orbitron, monospace';
+        ctx.fillStyle = this.color;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = this.color;
+        ctx.fillText(this.text, this.x, this.y);
+        ctx.restore();
+      }
+    }
+
+    /* ==========================================================================
+       赛博贪吃蛇主逻辑中枢
+       ========================================================================== */
+    const GRID_SIZE = 28;
+    const FOOD_TYPES = {
+      REGULAR: 'regular',
+      QUANTUM: 'quantum',
+      EMP: 'emp'
+    };
+
+    class Game {
+      constructor() {
+        this.canvas = document.getElementById('gameCanvas');
+        this.ctx = this.canvas.getContext('2d');
+        this.audio = new CyberAudio();
+
+        this.shakeTimer = 0;
+        this.shakeIntensity = 0;
+
+        this.running = false;
+        this.paused = false;
+        this.gameOver = false;
+        this.score = 0;
+        this.highScore = parseInt(localStorage.getItem('cyber_snake_hi') || '0', 10);
+        this.statsAte = 0;
+        this.maxCombo = 0;
+        this.maxLength = 4;
+
+        this.combo = 0;
+        this.comboTimer = 0;
+        this.comboMaxDuration = 55;
+
+        this.overdriveEnergy = 0;
+        this.isOverdriveActive = false;
+        this.overdriveDuration = 0;
+
+        this.level = 1;
+        this.baseTickInterval = 115;
+        this.currentTickInterval = 115;
+        this.lastTickTime = 0;
+
+        this.snake = [];
+        this.direction = { x: 1, y: 0 };
+        this.nextDirection = { x: 1, y: 0 };
+
+        this.foods = [];
+        this.particles = [];
+        this.floatingTexts = [];
+
+        this.animId = null;
+
+        this.hudScore = document.getElementById('hudScore');
+        this.hudHighScore = document.getElementById('hudHighScore');
+        this.hudCombo = document.getElementById('hudCombo');
+        this.hudMultiplier = document.getElementById('hudMultiplier');
+        this.comboTimerBar = document.getElementById('comboTimerBar');
+        this.hudLevel = document.getElementById('hudLevel');
+        this.hudSpeed = document.getElementById('hudSpeed');
+        this.overdriveBar = document.getElementById('overdriveBar');
+        this.overdriveStatus = document.getElementById('overdriveStatus');
+        this.modalOverlay = document.getElementById('modalOverlay');
+        this.modalTitle = document.getElementById('modalTitle');
+        this.modalTag = document.getElementById('modalTag');
+        this.modalDesc = document.getElementById('modalDesc');
+        this.modalActionBtn = document.getElementById('modalActionBtn');
+        this.modalActionText = document.getElementById('modalActionText');
+        this.modalStats = document.getElementById('modalStats');
+        this.gameNotification = document.getElementById('gameNotification');
+
+        this.initDOM();
+        this.resize();
+        window.addEventListener('resize', () => this.resize());
+        this.updateHUD();
+      }
+
+      initDOM() {
+        this.hudHighScore.innerText = this.highScore;
+
+        this.modalActionBtn.addEventListener('click', () => {
+          this.audio.init();
+          if (!this.running || this.gameOver) {
+            this.startNewGame();
+          } else if (this.paused) {
+            this.togglePause();
+          }
+        });
+
+        document.getElementById('bgmToggle').addEventListener('click', (e) => {
+          const active = this.audio.toggleBgm();
+          document.getElementById('bgmStatusText').innerText = `音乐：${active ? '开' : '关'}`;
+          e.currentTarget.classList.toggle('text-pink-400', active);
+        });
+
+        document.getElementById('sfxToggle').addEventListener('click', (e) => {
+          this.audio.init();
+          this.audio.sfxEnabled = !this.audio.sfxEnabled;
+          e.currentTarget.innerText = `声效：${this.audio.sfxEnabled ? '开' : '关'}`;
+        });
+
+        window.addEventListener('keydown', (e) => this.handleKeyDown(e));
+        this.bindTouchControls();
+      }
+
+      bindTouchControls() {
+        const bindBtn = (id, action) => {
+          const btn = document.getElementById(id);
+          if (btn) {
+            btn.addEventListener('touchstart', (e) => {
+              e.preventDefault();
+              this.audio.init();
+              action();
+            }, { passive: false });
+            btn.addEventListener('click', () => action());
+          }
+        };
+
+        bindBtn('touchUp', () => this.setDirection(0, -1));
+        bindBtn('touchDown', () => this.setDirection(0, 1));
+        bindBtn('touchLeft', () => this.setDirection(-1, 0));
+        bindBtn('touchRight', () => this.setDirection(1, 0));
+        bindBtn('touchOverdrive', () => this.activateOverdrive());
+
+        let touchStartX = 0;
+        let touchStartY = 0;
+        this.canvas.addEventListener('touchstart', (e) => {
+          e.preventDefault();
+          const t = e.touches[0];
+          touchStartX = t.clientX;
+          touchStartY = t.clientY;
+        }, { passive: false });
+
+        this.canvas.addEventListener('touchend', (e) => {
+          e.preventDefault();
+          const t = e.changedTouches[0];
+          const dx = t.clientX - touchStartX;
+          const dy = t.clientY - touchStartY;
+          const absDx = Math.abs(dx);
+          const absDy = Math.abs(dy);
+
+          if (Math.max(absDx, absDy) > 20) {
+            if (absDx > absDy) {
+              this.setDirection(dx > 0 ? 1 : -1, 0);
+            } else {
+              this.setDirection(0, dy > 0 ? 1 : -1);
+            }
+          }
+        }, { passive: false });
+      }
+
+      bindTouchControls() {
+        const bindBtn = (id, action) => {
+          const btn = document.getElementById(id);
+          if (btn) {
+            btn.addEventListener('touchstart', (e) => {
+              e.preventDefault();
+              this.audio.init();
+              action();
+            }, { passive: false });
+            btn.addEventListener('click', () => action());
+          }
+        };
+
+        bindBtn('touchUp', () => this.setDirection(0, -1));
+        bindBtn('touchDown', () => this.setDirection(0, 1));
+        bindBtn('touchLeft', () => this.setDirection(-1, 0));
+        bindBtn('touchRight', () => this.setDirection(1, 0));
+        bindBtn('touchOverdrive', () => this.activateOverdrive());
+
+        let touchStartX = 0;
+        let touchStartY = 0;
+        this.canvas.addEventListener('touchstart', (e) => {
+          const t = e.touches[0];
+          touchStartX = t.clientX;
+          touchStartY = t.clientY;
+        }, { passive: true });
+
+        this.canvas.addEventListener('touchend', (e) => {
+          const t = e.changedTouches[0];
+          const dx = t.clientX - touchStartX;
+          const dy = t.clientY - touchStartY;
+          const absDx = Math.abs(dx);
+          const absDy = Math.abs(dy);
+
+          if (Math.max(absDx, absDy) > 25) {
+            if (absDx > absDy) {
+              this.setDirection(dx > 0 ? 1 : -1, 0);
+            } else {
+              this.setDirection(0, dy > 0 ? 1 : -1);
+            }
+          }
+        }, { passive: true });
+      }
+
+      resize() {
+        const rect = this.canvas.parentElement.getBoundingClientRect();
+        const dpr = window.devicePixelRatio || 1;
+        this.canvas.width = rect.width * dpr;
+        this.canvas.height = rect.height * dpr;
+        this.ctx.resetTransform && this.ctx.resetTransform();
+        this.ctx.scale(dpr, dpr);
+        this.displayWidth = rect.width;
+        this.displayHeight = rect.height;
+        this.cellSize = Math.min(this.displayWidth, this.displayHeight) / GRID_SIZE;
+        this.offsetX = (this.displayWidth - this.cellSize * GRID_SIZE) / 2;
+        this.offsetY = (this.displayHeight - this.cellSize * GRID_SIZE) / 2;
+      }
+
+      handleKeyDown(e) {
+        this.audio.init();
+        switch (e.code) {
+          case 'ArrowUp':
+          case 'KeyW':
+            this.setDirection(0, -1);
+            break;
+          case 'ArrowDown':
+          case 'KeyS':
+            this.setDirection(0, 1);
+            break;
+          case 'ArrowLeft':
+          case 'KeyA':
+            this.setDirection(-1, 0);
+            break;
+          case 'ArrowRight':
+          case 'KeyD':
+            this.setDirection(1, 0);
+            break;
+          case 'Space':
+            e.preventDefault();
+            if (this.overdriveEnergy >= 100 && !this.isOverdriveActive) {
+              this.activateOverdrive();
+            } else if (!this.running || this.gameOver) {
+              this.startNewGame();
+            }
+            break;
+          case 'KeyP':
+            this.togglePause();
+            break;
+        }
+      }
+
+      setDirection(x, y) {
+        if (!this.running || this.paused || this.gameOver) return;
+        if (this.snake.length > 1) {
+          if (x === -this.direction.x && y === -this.direction.y) return;
+        }
+        this.nextDirection = { x, y };
+      }
+
+      startNewGame() {
+        this.running = true;
+        this.paused = false;
+        this.gameOver = false;
+        this.score = 0;
+        this.statsAte = 0;
+        this.maxCombo = 0;
+        this.combo = 0;
+        this.comboTimer = 0;
+        this.overdriveEnergy = 0;
+        this.isOverdriveActive = false;
+        this.overdriveDuration = 0;
+        this.level = 1;
+        this.currentTickInterval = this.baseTickInterval;
+
+        const mid = Math.floor(GRID_SIZE / 2);
+        this.snake = [
+          { x: mid, y: mid },
+          { x: mid - 1, y: mid },
+          { x: mid - 2, y: mid }
+        ];
+        this.maxLength = 3;
+        this.direction = { x: 1, y: 0 };
+        this.nextDirection = { x: 1, y: 0 };
+
+        this.foods = [];
+        this.particles = [];
+        this.floatingTexts = [];
+
+        this.spawnFood(FOOD_TYPES.REGULAR);
+
+        this.modalOverlay.classList.add('opacity-0', 'pointer-events-none');
+        this.canvas.classList.remove('canvas-overdrive');
+
+        this.updateHUD();
+        this.lastTickTime = performance.now();
+
+        if (!this.animId) {
+          this.renderLoop();
+        }
+      }
+
+      togglePause() {
+        if (!this.running || this.gameOver) return;
+        this.paused = !this.paused;
+        if (this.paused) {
+          this.showModal('控制终端挂起 // 待命中', '量子链路已暂停', '当前状态完好保存，随时可重新切入战斗。', '恢复作战');
+        } else {
+          this.modalOverlay.classList.add('opacity-0', 'pointer-events-none');
+        }
+      }
+
+      triggerShake(intensity = 6, duration = 12) {
+        this.shakeIntensity = intensity;
+        this.shakeTimer = duration;
+      }
+
+      showNotification(text, colorClass = 'text-cyan-400') {
+        this.gameNotification.className = `absolute top-8 pointer-events-none transition-all duration-300 font-hud text-2xl font-black tracking-widest ${colorClass}`;
+        this.gameNotification.innerText = text;
+        this.gameNotification.style.opacity = '1';
+        this.gameNotification.style.transform = 'translateY(0px) scale(1.1)';
+        setTimeout(() => {
+          this.gameNotification.style.opacity = '0';
+          this.gameNotification.style.transform = 'translateY(-15px) scale(0.9)';
+        }, 1100);
+      }
+
+      spawnFood(forcedType = null) {
+        let type = forcedType;
+        if (!type) {
+          const rand = Math.random();
+          if (rand < 0.22) {
+            type = FOOD_TYPES.QUANTUM;
+          } else if (rand < 0.35) {
+            type = FOOD_TYPES.EMP;
+          } else {
+            type = FOOD_TYPES.REGULAR;
+          }
+        }
+
+        let pos;
+        let attempts = 0;
+        while (attempts < 100) {
+          pos = {
+            x: Math.floor(Math.random() * GRID_SIZE),
+            y: Math.floor(Math.random() * GRID_SIZE)
+          };
+          const hitSnake = this.snake.some(seg => seg.x === pos.x && seg.y === pos.y);
+          const hitFood = this.foods.some(f => f.x === pos.x && f.y === pos.y);
+          if (!hitSnake && !hitFood) break;
+          attempts++;
+        }
+
+        if (pos) {
+          this.foods.push({
+            x: pos.x,
+            y: pos.y,
+            type: type,
+            pulse: Math.random() * Math.PI,
+            timer: type === FOOD_TYPES.REGULAR ? 9999 : 80
+          });
+        }
+      }
+
+      activateOverdrive() {
+        if (this.overdriveEnergy < 100 || this.isOverdriveActive) return;
+        this.isOverdriveActive = true;
+        this.overdriveDuration = 55;
+        this.audio.playOverdriveTrigger();
+        this.triggerShake(10, 20);
+        this.showNotification('⚡ 超载协议爆发：虚位无敌穿透 ⚡', 'text-amber-300 glow-amber');
+        this.canvas.classList.add('canvas-overdrive');
+      }
+
+      tick() {
+        if (!this.running || this.paused || this.gameOver) return;
+
+        this.direction = { ...this.nextDirection };
+        const head = { ...this.snake[0] };
+        head.x += this.direction.x;
+        head.y += this.direction.y;
+
+        if (this.isOverdriveActive) {
+          if (head.x < 0) head.x = GRID_SIZE - 1;
+          if (head.x >= GRID_SIZE) head.x = 0;
+          if (head.y < 0) head.y = GRID_SIZE - 1;
+          if (head.y >= GRID_SIZE) head.y = 0;
+        } else {
+          if (head.x < 0 || head.x >= GRID_SIZE || head.y < 0 || head.y >= GRID_SIZE) {
+            this.handleCrash('机体撞击战区边界装甲');
+            return;
+          }
+        }
+
+        if (!this.isOverdriveActive) {
+          for (let i = 0; i < this.snake.length; i++) {
+            if (this.snake[i].x === head.x && this.snake[i].y === head.y) {
+              this.handleCrash('神经回路与自身机体发生干涉');
+              return;
+            }
+          }
+        }
+
+        this.snake.unshift(head);
+
+        let ateFood = false;
+        for (let i = this.foods.length - 1; i >= 0; i--) {
+          const f = this.foods[i];
+          if (f.x === head.x && f.y === head.y) {
+            this.consumeFood(f, i);
+            ateFood = true;
+            break;
+          }
+        }
+
+        if (!ateFood) {
+          this.snake.pop();
+        }
+
+        for (let i = this.foods.length - 1; i >= 0; i--) {
+          if (this.foods[i].type !== FOOD_TYPES.REGULAR) {
+            this.foods[i].timer--;
+            if (this.foods[i].timer <= 0) {
+              this.foods.splice(i, 1);
+            }
+          }
+        }
+
+        const hasRegular = this.foods.some(f => f.type === FOOD_TYPES.REGULAR);
+        if (!hasRegular) {
+          this.spawnFood(FOOD_TYPES.REGULAR);
+        }
+
+        if (this.foods.length < 3 && Math.random() < 0.08) {
+          this.spawnFood();
+        }
+
+        if (this.comboTimer > 0) {
+          this.comboTimer--;
+          if (this.comboTimer <= 0) {
+            this.combo = 0;
+          }
+        }
+
+        if (this.isOverdriveActive) {
+          this.overdriveDuration--;
+          this.overdriveEnergy = (this.overdriveDuration / 55) * 100;
+          if (this.overdriveDuration <= 0) {
+            this.isOverdriveActive = false;
+            this.overdriveEnergy = 0;
+            this.canvas.classList.remove('canvas-overdrive');
+            this.showNotification('超载能量衰竭', 'text-slate-400');
+          }
+        }
+
+        this.updateHUD();
+      }
+
+      consumeFood(food, index) {
+        this.foods.splice(index, 1);
+        this.statsAte++;
+
+        this.combo++;
+        this.comboTimer = this.comboMaxDuration;
+        if (this.combo > this.maxCombo) {
+          this.maxCombo = this.combo;
+        }
+
+        let comboMultiplier = 1.0 + (this.combo - 1) * 0.25;
+        if (this.isOverdriveActive) comboMultiplier *= 5.0;
+
+        let basePoints = 100;
+        let pxColor = '#00f3ff';
+
+        if (food.type === FOOD_TYPES.REGULAR) {
+          this.audio.playEatRegular();
+          basePoints = 100;
+          pxColor = '#00f3ff';
+          if (!this.isOverdriveActive) {
+            this.overdriveEnergy = Math.min(100, this.overdriveEnergy + 12);
+          }
+        } else if (food.type === FOOD_TYPES.QUANTUM) {
+          this.audio.playEatQuantum();
+          basePoints = 350;
+          pxColor = '#ffaa00';
+          if (!this.isOverdriveActive) {
+            this.overdriveEnergy = Math.min(100, this.overdriveEnergy + 30);
+          }
+          this.showNotification('量子跃迁！+350', 'text-amber-400');
+        } else if (food.type === FOOD_TYPES.EMP) {
+          this.audio.playEatEMP();
+          basePoints = 200;
+          pxColor = '#a855f7';
+          if (this.snake.length > 3) {
+            this.snake.pop();
+            this.snake.pop();
+          }
+          this.showNotification('脉冲减负压缩！', 'text-purple-400');
+        }
+
+        if (this.combo > 2) {
+          this.audio.playComboBonus(this.combo);
+        }
+
+        const earned = Math.round(basePoints * comboMultiplier);
+        this.score += earned;
+        if (this.score > this.highScore) {
+          this.highScore = this.score;
+          localStorage.setItem('cyber_snake_hi', this.highScore.toString());
+        }
+
+        if (this.snake.length > this.maxLength) {
+          this.maxLength = this.snake.length;
+        }
+
+        this.level = 1 + Math.floor(this.statsAte / 8);
+        this.currentTickInterval = Math.max(50, this.baseTickInterval - (this.level - 1) * 6);
+
+        const cellPixel = this.gridToCanvas(food.x, food.y);
+        this.emitParticles(cellPixel.x + this.cellSize / 2, cellPixel.y + this.cellSize / 2, pxColor, 20);
+        this.floatingTexts.push(new FloatingText(cellPixel.x, cellPixel.y, `+${earned}`, pxColor));
+        this.triggerShake(4, 8);
+      }
+
+      handleCrash(reason) {
+        this.gameOver = true;
+        this.running = false;
+        this.audio.playGameOver();
+        this.triggerShake(18, 30);
+        this.canvas.classList.remove('canvas-overdrive');
+
+        this.snake.forEach(seg => {
+          const pt = this.gridToCanvas(seg.x, seg.y);
+          this.emitParticles(pt.x + this.cellSize / 2, pt.y + this.cellSize / 2, '#ff0055', 14, 'spark');
+        });
+
+        setTimeout(() => {
+          document.getElementById('statFinalScore').innerText = this.score;
+          document.getElementById('statOrbs').innerText = this.statsAte;
+          document.getElementById('statMaxCombo').innerText = `${this.maxCombo} 次`;
+          document.getElementById('statMaxLength').innerText = `${this.maxLength} 节`;
+          this.modalStats.classList.remove('hidden');
+          this.showModal('作战失败 // 神经连接断开', reason, '机体核心已损毁。数据记忆库已同步保存，随时可重新启动链路。', '重构机体并重启');
+        }, 500);
+      }
+
+      showModal(tag, title, desc, btnText) {
+        this.modalTag.innerText = tag;
+        this.modalTitle.innerText = title;
+        this.modalDesc.innerText = desc;
+        this.modalActionText.innerText = btnText;
+        this.modalOverlay.classList.remove('opacity-0', 'pointer-events-none');
+      }
+
+      emitParticles(x, y, color, count = 15, type = 'normal') {
+        for (let i = 0; i < count; i++) {
+          this.particles.push(new Particle(
+            x, y, color,
+            Math.random() * 3.5 + 2,
+            Math.random() * 3.8 + 1.2,
+            1.0,
+            type
+          ));
+        }
+      }
+
+      gridToCanvas(gx, gy) {
+        return {
+          x: this.offsetX + gx * this.cellSize,
+          y: this.offsetY + gy * this.cellSize
+        };
+      }
+
+      updateHUD() {
+        this.hudScore.innerText = this.score;
+        this.hudHighScore.innerText = this.highScore;
+        this.hudCombo.innerText = this.combo;
+        const multiplier = (this.isOverdriveActive ? 5 : 1) * (1 + Math.max(0, this.combo - 1) * 0.25);
+        this.hudMultiplier.innerText = `${multiplier.toFixed(1)}倍`;
+
+        const comboPct = (this.comboTimer / this.comboMaxDuration) * 100;
+        this.comboTimerBar.style.width = `${comboPct}%`;
+
+        this.hudLevel.innerText = `${this.level}阶`;
+        this.hudSpeed.innerText = `${this.currentTickInterval}毫秒`;
+
+        const charge = Math.min(100, Math.floor(this.overdriveEnergy));
+        this.overdriveBar.style.width = `${charge}%`;
+        this.overdriveStatus.innerText = this.isOverdriveActive ? `超载燃烧中：${charge}%` : `${charge}%`;
+        if (charge >= 100 && !this.isOverdriveActive) {
+          this.overdriveStatus.classList.add('text-amber-400', 'animate-pulse');
+        } else {
+          this.overdriveStatus.classList.remove('text-amber-400', 'animate-pulse');
+        }
+      }
+
+      renderLoop(now = 0) {
+        this.animId = requestAnimationFrame((time) => this.renderLoop(time));
+
+        if (this.running && !this.paused && !this.gameOver) {
+          const delta = now - this.lastTickTime;
+          if (delta >= this.currentTickInterval) {
+            this.tick();
+            this.lastTickTime = now;
+          }
+        }
+
+        let shakeOffsetX = 0;
+        let shakeOffsetY = 0;
+        if (this.shakeTimer > 0) {
+          this.shakeTimer--;
+          shakeOffsetX = (Math.random() - 0.5) * this.shakeIntensity;
+          shakeOffsetY = (Math.random() - 0.5) * this.shakeIntensity;
+        }
+
+        this.ctx.save();
+        this.ctx.translate(shakeOffsetX, shakeOffsetY);
+
+        // 超清深空黑底
+        this.ctx.fillStyle = '#030712';
+        this.ctx.fillRect(0, 0, this.displayWidth, this.displayHeight);
+
+        this.drawCyberGrid(now);
+        this.drawFoods(now);
+        this.drawSnake(now);
+
+        for (let i = this.particles.length - 1; i >= 0; i--) {
+          const p = this.particles[i];
+          p.update();
+          p.draw(this.ctx);
+          if (p.life <= 0) this.particles.splice(i, 1);
+        }
+
+        for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+          const ft = this.floatingTexts[i];
+          ft.update();
+          ft.draw(this.ctx);
+          if (ft.life <= 0) this.floatingTexts.splice(i, 1);
+        }
+
+        this.ctx.restore();
+      }
+
+      drawCyberGrid(time) {
+        const ctx = this.ctx;
+        const totalW = this.cellSize * GRID_SIZE;
+        const totalH = this.cellSize * GRID_SIZE;
+
+        // 外围高亮战术线框
+        ctx.strokeStyle = this.isOverdriveActive ? 'rgba(255, 170, 0, 0.7)' : 'rgba(0, 243, 255, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(this.offsetX, this.offsetY, totalW, totalH);
+
+        // 纯净高精坐标网格（不含任何扫描杂波）
+        ctx.lineWidth = 0.5;
+        ctx.strokeStyle = 'rgba(0, 243, 255, 0.06)';
+        for (let i = 0; i <= GRID_SIZE; i++) {
+          const x = this.offsetX + i * this.cellSize;
+          ctx.beginPath();
+          ctx.moveTo(x, this.offsetY);
+          ctx.lineTo(x, this.offsetY + totalH);
+          ctx.stroke();
+
+          const y = this.offsetY + i * this.cellSize;
+          ctx.beginPath();
+          ctx.moveTo(this.offsetX, y);
+          ctx.lineTo(this.offsetX + totalW, y);
+          ctx.stroke();
+        }
+
+        // 柔和战术脉冲光带
+        const sweepY = this.offsetY + ((time * 0.05) % totalH);
+        ctx.fillStyle = 'rgba(0, 243, 255, 0.04)';
+        ctx.fillRect(this.offsetX, sweepY, totalW, 12);
+      }
+
+      drawFoods(time) {
+        const ctx = this.ctx;
+        this.foods.forEach((food) => {
+          const pos = this.gridToCanvas(food.x, food.y);
+          const cx = pos.x + this.cellSize / 2;
+          const cy = pos.y + this.cellSize / 2;
+          const pulse = Math.sin(time * 0.008 + food.pulse) * 2;
+          const radius = Math.max(3, (this.cellSize / 2.4) + pulse);
+
+          ctx.save();
+          if (food.type === FOOD_TYPES.REGULAR) {
+            ctx.shadowColor = '#00f3ff';
+            ctx.shadowBlur = 18;
+            ctx.fillStyle = '#00f3ff';
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (food.type === FOOD_TYPES.QUANTUM) {
+            ctx.shadowColor = '#ffaa00';
+            ctx.shadowBlur = 22;
+            ctx.fillStyle = '#ffaa00';
+            ctx.beginPath();
+            ctx.rect(cx - radius, cy - radius, radius * 2, radius * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 0.45, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (food.type === FOOD_TYPES.EMP) {
+            ctx.shadowColor = '#a855f7';
+            ctx.shadowBlur = 22;
+            ctx.strokeStyle = '#a855f7';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 1.1, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        });
+      }
+
+      drawSnake(time) {
+        if (this.snake.length === 0) return;
+        const ctx = this.ctx;
+        const pad = 1.5;
+
+        for (let i = this.snake.length - 1; i >= 0; i--) {
+          const seg = this.snake[i];
+          const pos = this.gridToCanvas(seg.x, seg.y);
+          const isHead = (i === 0);
+
+          ctx.save();
+
+          if (this.isOverdriveActive) {
+            const hue = (time * 0.35 + i * 16) % 360;
+            ctx.shadowColor = `hsl(${hue}, 100%, 65%)`;
+            ctx.shadowBlur = isHead ? 28 : 14;
+            ctx.fillStyle = `hsl(${hue}, 100%, 55%)`;
+          } else {
+            const ratio = 1 - (i / this.snake.length);
+            ctx.shadowColor = isHead ? '#00f3ff' : '#ff0055';
+            ctx.shadowBlur = isHead ? 20 : 10;
+
+            if (isHead) {
+              ctx.fillStyle = '#00f3ff';
+            } else {
+              ctx.fillStyle = `rgba(${Math.floor(255 * ratio)}, 0, ${Math.floor(180 + 75 * ratio)}, ${0.45 + 0.55 * ratio})`;
+            }
+          }
+
+          const rx = pos.x + pad;
+          const ry = pos.y + pad;
+          const rw = this.cellSize - pad * 2;
+          const rh = this.cellSize - pad * 2;
+
+          this.drawRoundedRect(ctx, rx, ry, rw, rh, isHead ? 6 : 4);
+          ctx.fill();
+
+          if (isHead) {
+            ctx.fillStyle = '#ffffff';
+            ctx.shadowColor = '#ffffff';
+            ctx.shadowBlur = 12;
+            const eyeSize = Math.max(2, this.cellSize * 0.18);
+            const cx = pos.x + this.cellSize / 2;
+            const cy = pos.y + this.cellSize / 2;
+
+            if (this.direction.x === 1) {
+              ctx.fillRect(cx + eyeSize, cy - eyeSize * 1.5, eyeSize, eyeSize);
+              ctx.fillRect(cx + eyeSize, cy + eyeSize * 0.5, eyeSize, eyeSize);
+            } else if (this.direction.x === -1) {
+              ctx.fillRect(cx - eyeSize * 2, cy - eyeSize * 1.5, eyeSize, eyeSize);
+              ctx.fillRect(cx - eyeSize * 2, cy + eyeSize * 0.5, eyeSize, eyeSize);
+            } else if (this.direction.y === -1) {
+              ctx.fillRect(cx - eyeSize * 1.5, cy - eyeSize * 2, eyeSize, eyeSize);
+              ctx.fillRect(cx + eyeSize * 0.5, cy - eyeSize * 2, eyeSize, eyeSize);
+            } else if (this.direction.y === 1) {
+              ctx.fillRect(cx - eyeSize * 1.5, cy + eyeSize, eyeSize, eyeSize);
+              ctx.fillRect(cx + eyeSize * 0.5, cy + eyeSize, eyeSize, eyeSize);
+            }
+          }
+
+          ctx.restore();
+        }
+      }
+
+      drawRoundedRect(ctx, x, y, width, height, radius) {
+        ctx.beginPath();
+        ctx.moveTo(x + radius, y);
+        ctx.lineTo(x + width - radius, y);
+        ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
+        ctx.lineTo(x + width, y + height - radius);
+        ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
+        ctx.lineTo(x + radius, y + height);
+        ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
+        ctx.lineTo(x, y + radius);
+        ctx.quadraticCurveTo(x, y, x + radius, y);
+        ctx.closePath();
+      }
+    }
+
+    window.addEventListener('load', () => {
+      window.cyberSnakeGame = new Game();
+    });
+  </script>
+</body>
+</html>
